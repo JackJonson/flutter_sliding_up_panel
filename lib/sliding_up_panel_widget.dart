@@ -190,10 +190,10 @@ class _SlidingUpPanelWidgetState extends State<SlidingUpPanelWidget>
 
   /// ReCalculate collapse fraction
   void reCalculateCollapseFraction() {
-    if (widget.controlHeight / MediaQuery.of(context).size.height >
+    if (widget.controlHeight / MediaQuery.sizeOf(context).height >
         widget.minimumBound) {
       collapseFraction =
-          widget.controlHeight / MediaQuery.of(context).size.height;
+          widget.controlHeight / MediaQuery.sizeOf(context).height;
     } else {
       collapseFraction = widget.minimumBound;
     }
@@ -237,36 +237,32 @@ class _SlidingUpPanelWidgetState extends State<SlidingUpPanelWidget>
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      child: MediaQuery.removePadding(
-        context: context,
-        removeTop: false,
-        removeBottom: true,
-        child: SafeArea(
-          child: AnimatedBuilder(
-            animation: _animationController,
-            builder: (BuildContext context, Widget? child) {
-              return SlideTransition(
-                child: child,
-                position: animation,
-              );
-            },
-            child: GestureDetector(
-              onVerticalDragUpdate: _handleDragUpdate,
-              onVerticalDragEnd: _handleDragEnd,
-              onVerticalDragStart: _handleDragStart,
-              onVerticalDragCancel: _handleDragCancel,
-              onVerticalDragDown: _handleDragDown,
-              child: Material(
-                key: _childKey,
-                color: Colors.transparent,
-                elevation: widget.elevation,
-                child: SizedBox(
-                  height: MediaQuery.of(context).size.height,
-                  child: widget.child,
-                ),
+      child: SafeArea(
+        bottom: false,
+        child: AnimatedBuilder(
+          animation: _animationController,
+          builder: (BuildContext context, Widget? child) {
+            return SlideTransition(
+              child: child,
+              position: animation,
+            );
+          },
+          child: GestureDetector(
+            onVerticalDragUpdate: _handleDragUpdate,
+            onVerticalDragEnd: _handleDragEnd,
+            onVerticalDragStart: _handleDragStart,
+            onVerticalDragCancel: _handleDragCancel,
+            onVerticalDragDown: _handleDragDown,
+            child: Material(
+              key: _childKey,
+              color: Colors.transparent,
+              elevation: widget.elevation,
+              child: SizedBox(
+                height: MediaQuery.sizeOf(context).height,
+                child: widget.child,
               ),
-              excludeFromSemantics: true,
             ),
+            excludeFromSemantics: true,
           ),
         ),
       ),
