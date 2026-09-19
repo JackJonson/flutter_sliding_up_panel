@@ -1,8 +1,11 @@
+// Derived from flutter_sliding_up_panel 2.1.2.
+// Modified by WApps to correct listener and animation-controller ownership.
+
 import 'package:flutter/material.dart';
 
 /// On panel status changed
-typedef OnSlidingUpPanelStatusChanged = void Function(
-    SlidingUpPanelStatus status);
+typedef OnSlidingUpPanelStatusChanged =
+    void Function(SlidingUpPanelStatus status);
 
 /// On drag down when user drag down this panel
 typedef OnSlidingUpPanelDragDown = void Function(DragDownDetails details);
@@ -144,8 +147,9 @@ class _SlidingUpPanelWidgetState extends State<SlidingUpPanelWidget>
     with SingleTickerProviderStateMixin<SlidingUpPanelWidget> {
   late Animation<Offset> animation;
 
-  final GlobalKey _childKey =
-      GlobalKey(debugLabel: 'SlidingUpPanelWidget child');
+  final GlobalKey _childKey = GlobalKey(
+    debugLabel: 'SlidingUpPanelWidget child',
+  );
 
   double? get _childHeight {
     RenderBox renderBox =
@@ -155,6 +159,8 @@ class _SlidingUpPanelWidgetState extends State<SlidingUpPanelWidget>
 
   late AnimationController _animationController;
 
+  late final bool _ownsAnimationController;
+
   double anchorFraction = 0.5;
 
   double collapseFraction = 0.0;
@@ -162,38 +168,53 @@ class _SlidingUpPanelWidgetState extends State<SlidingUpPanelWidget>
   @override
   void initState() {
     widget.panelController.addListener(handlePanelStatusChanged);
-    if (widget.animationController == null) {
-      _animationController =
-          SlidingUpPanelWidget.createAnimationController(this);
+    _ownsAnimationController = widget.animationController == null;
+    if (_ownsAnimationController) {
+      _animationController = SlidingUpPanelWidget.createAnimationController(
+        this,
+      );
     } else {
       _animationController = widget.animationController!;
     }
     animation = _animationController.drive(
       Tween(
-              begin: Offset(0.0, widget.upperBound),
-              end: Offset(0.0, widget.minimumBound))
-          .chain(
-        CurveTween(
-          curve: Curves.linear,
-        ),
-      ),
+        begin: Offset(0.0, widget.upperBound),
+        end: Offset(0.0, widget.minimumBound),
+      ).chain(CurveTween(curve: Curves.linear)),
     );
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _initData(context));
+    _scheduleInitData();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _initData(context));
+    _scheduleInitData();
+  }
+
+  @override
+  void didUpdateWidget(covariant SlidingUpPanelWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.panelController != widget.panelController) {
+      oldWidget.panelController.removeListener(handlePanelStatusChanged);
+      widget.panelController.addListener(handlePanelStatusChanged);
+    }
+  }
+
+  void _scheduleInitData() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _initData(context);
+      }
+    });
   }
 
   /// ReCalculate collapse fraction
   void reCalculateCollapseFraction() {
-    if (widget.controlHeight / MediaQuery.of(context).size.height >
+    if (widget.controlHeight / MediaQuery.sizeOf(context).height >
         widget.minimumBound) {
       collapseFraction =
-          widget.controlHeight / MediaQuery.of(context).size.height;
+          widget.controlHeight / MediaQuery.sizeOf(context).height;
     } else {
       collapseFraction = widget.minimumBound;
     }
@@ -230,62 +251,58 @@ class _SlidingUpPanelWidgetState extends State<SlidingUpPanelWidget>
 
   @override
   void dispose() {
-    _animationController.dispose();
+    widget.panelController.removeListener(handlePanelStatusChanged);
+    if (_ownsAnimationController) {
+      _animationController.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      child: MediaQuery.removePadding(
-        context: context,
-        removeTop: false,
-        removeBottom: true,
-        child: SafeArea(
-          child: AnimatedBuilder(
-            animation: _animationController,
-            builder: (BuildContext context, Widget? child) {
-              return SlideTransition(
-                child: child,
-                position: animation,
-              );
-            },
-            child: GestureDetector(
-              onVerticalDragUpdate: _handleDragUpdate,
-              onVerticalDragEnd: _handleDragEnd,
-              onVerticalDragStart: _handleDragStart,
-              onVerticalDragCancel: _handleDragCancel,
-              onVerticalDragDown: _handleDragDown,
-              child: Material(
-                key: _childKey,
-                color: Colors.transparent,
-                elevation: widget.elevation,
-                child: SizedBox(
-                  height: MediaQuery.of(context).size.height,
-                  child: widget.child,
-                ),
+      child: SafeArea(
+        bottom: false,
+        child: AnimatedBuilder(
+          animation: _animationController,
+          builder: (BuildContext context, Widget? child) {
+            return SlideTransition(child: child, position: animation);
+          },
+          child: GestureDetector(
+            onVerticalDragUpdate: _handleDragUpdate,
+            onVerticalDragEnd: _handleDragEnd,
+            onVerticalDragStart: _handleDragStart,
+            onVerticalDragCancel: _handleDragCancel,
+            onVerticalDragDown: _handleDragDown,
+            child: Material(
+              key: _childKey,
+              color: Colors.transparent,
+              elevation: widget.elevation,
+              child: SizedBox(
+                height: MediaQuery.sizeOf(context).height,
+                child: widget.child,
               ),
-              excludeFromSemantics: true,
             ),
+            excludeFromSemantics: true,
           ),
         ),
       ),
       onTap: widget.enableOnTap
           ? (widget.onTap ??
-              () {
-                if (SlidingUpPanelStatus.anchored ==
-                    widget.panelController.status) {
-                  collapse();
-                } else if (SlidingUpPanelStatus.collapsed ==
-                    widget.panelController.status) {
-                  anchor();
-                } else if (SlidingUpPanelStatus.expanded ==
-                    widget.panelController.status) {
-                  collapse();
-                } else {
-                  collapse();
-                }
-              })
+                () {
+                  if (SlidingUpPanelStatus.anchored ==
+                      widget.panelController.status) {
+                    collapse();
+                  } else if (SlidingUpPanelStatus.collapsed ==
+                      widget.panelController.status) {
+                    anchor();
+                  } else if (SlidingUpPanelStatus.expanded ==
+                      widget.panelController.status) {
+                    collapse();
+                  } else {
+                    collapse();
+                  }
+                })
           : null,
     );
   }
@@ -351,32 +368,44 @@ class _SlidingUpPanelWidgetState extends State<SlidingUpPanelWidget>
   ///Collapse the panel
   void collapse() {
     reCalculateCollapseFraction();
-    _animationController.animateTo(collapseFraction,
-        curve: Curves.linearToEaseOut, duration: _kSlidingUpPanelDuration);
+    _animationController.animateTo(
+      collapseFraction,
+      curve: Curves.linearToEaseOut,
+      duration: _kSlidingUpPanelDuration,
+    );
     widget.panelController.value = SlidingUpPanelStatus.collapsed;
     widget.onStatusChanged?.call(widget.panelController.status);
   }
 
   ///Expand the panel
   void expand() {
-    _animationController.animateTo(widget.upperBound,
-        curve: Curves.linearToEaseOut, duration: _kSlidingUpPanelDuration);
+    _animationController.animateTo(
+      widget.upperBound,
+      curve: Curves.linearToEaseOut,
+      duration: _kSlidingUpPanelDuration,
+    );
     widget.panelController.value = SlidingUpPanelStatus.expanded;
     widget.onStatusChanged?.call(widget.panelController.status);
   }
 
   ///Anchor the panel
   void anchor() {
-    _animationController.animateTo(anchorFraction,
-        curve: Curves.linearToEaseOut, duration: _kSlidingUpPanelDuration);
+    _animationController.animateTo(
+      anchorFraction,
+      curve: Curves.linearToEaseOut,
+      duration: _kSlidingUpPanelDuration,
+    );
     widget.panelController.value = SlidingUpPanelStatus.anchored;
     widget.onStatusChanged?.call(widget.panelController.status);
   }
 
   ///Hide the panel
   void hide() {
-    _animationController.animateTo(0,
-        curve: Curves.linearToEaseOut, duration: _kSlidingUpPanelDuration);
+    _animationController.animateTo(
+      0,
+      curve: Curves.linearToEaseOut,
+      duration: _kSlidingUpPanelDuration,
+    );
     widget.panelController.value = SlidingUpPanelStatus.hidden;
     widget.onStatusChanged?.call(widget.panelController.status);
   }
@@ -399,9 +428,6 @@ class _SlidingUpPanelWidgetState extends State<SlidingUpPanelWidget>
         break;
       case SlidingUpPanelStatus.dragging:
         break;
-      default:
-        collapse();
-        break;
     }
   }
 
@@ -415,7 +441,7 @@ class _SlidingUpPanelWidgetState extends State<SlidingUpPanelWidget>
 ///The controller of SlidingUpPanelWidget
 class SlidingUpPanelController extends ValueNotifier<SlidingUpPanelStatus> {
   SlidingUpPanelController({SlidingUpPanelStatus? value})
-      : super(value != null ? value : SlidingUpPanelStatus.collapsed);
+    : super(value != null ? value : SlidingUpPanelStatus.collapsed);
 
   SlidingUpPanelStatus get status => value;
 

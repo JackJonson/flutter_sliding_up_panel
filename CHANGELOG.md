@@ -1,3 +1,7 @@
+## [2.1.2]
+Performance update: Replace MediaQuery.of to MediaQuery.sizeOf
+Fix: Replace MediaQuery.removePadding with SafeArea to prevent auto-collapse on keyboard
+
 ## [2.1.1]
 Upgrade to flutter3.10.x.
 
